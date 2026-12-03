@@ -2,23 +2,27 @@
 
 面向移动端的 HTML5 网页视频用户脚本。检测到视频后，脚本会在页面底部显示液态玻璃悬浮面板，方便在触屏上快进快退、调倍速和跳到指定时间。
 
+[查看脚本源码](./video_controller.js)
+
 ## 截图
 
+### 倍速选择与时间跳转
+
 <p>
-  <img src="docs/screenshots/speed-menu.jpg" width="340" alt="深色控制面板展开倍速菜单，选中 1.5 倍速">
-  <img src="docs/screenshots/seek-panel.jpg" width="340" alt="浅色控制面板打开时间输入框，准备跳转到 0:26">
+  <img src="docs/screenshots/speed-menu.png" width="370" alt="浅色面板展开倍速菜单，显示八档预设">
+  <img src="docs/screenshots/seek-panel.png" width="370" alt="深色面板打开时间输入框，选中 00:30">
 </p>
 
-截图拍摄于 Chrome 移动视口。演示画面取自《Big Buck Bunny》，© 2008 Blender Foundation / www.bigbuckbunny.org。[影片授权说明](https://peach.blender.org/about/) · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)
+### 浅色与深色菜单
 
-## 安装
+<p>
+  <img src="docs/screenshots/more-light.png" width="370" alt="浅色面板的更多菜单，显示主题、倍速锁定和全屏按钮">
+  <img src="docs/screenshots/more-dark.png" width="370" alt="深色面板的更多菜单，显示主题、倍速锁定和全屏按钮">
+</p>
 
-打开 [脚本原文](https://raw.githubusercontent.com/wen2so/video-controller/main/video_controller.js)，下载或复制完整的 `video_controller.js`。
+### 液态玻璃折射
 
-- **Android 和桌面浏览器**　安装 [Tampermonkey](https://www.tampermonkey.net/)。Android 可使用 Firefox。打开管理面板并新建脚本，用复制的完整内容替换模板，保存并启用。
-- **iOS / iPadOS**　在 Safari 启用 [Userscripts](https://github.com/quoid/userscripts)，将下载的文件命名为 `video_controller.user.js`，放入应用的脚本目录，并允许扩展在目标网页运行。
-
-安装后刷新包含视频的网页。同一页有多个视频时，先点一下要控制的视频。
+<img src="docs/screenshots/glass-refraction.png" width="370" alt="彩色条纹透过液态玻璃面板，在边缘形成折射">
 
 ## 使用
 
@@ -30,6 +34,8 @@
 | 网页全屏 | 在「更多」里点全屏图标，控制面板会随视频保留。 |
 | 切换主题 | 在「更多」里点主题图标，切换浅色或深色。长按图标可恢复自动配色。 |
 | 收起和移位 | 点最左侧的按钮收起面板。收起后，可以拖动悬浮按钮改变位置。 |
+
+同一页有多个视频时，先点一下要控制的视频。
 
 ## 许可证
 
