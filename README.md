@@ -6,21 +6,29 @@
 
 ## 截图
 
-### 倍速选择与时间跳转
+截图来自 v3.15 在 390 像素宽移动端视口中的实测。
+
+### 倍速选择
+
+<img src="docs/screenshots/speed-menu.png" width="370" alt="浅色 Clear 玻璃面板展开倍速菜单，显示八档预设和当前倍率">
+
+### 时间跳转
 
 <p>
-  <img src="docs/screenshots/speed-menu.png" width="370" alt="浅色面板展开倍速菜单，显示八档预设">
-  <img src="docs/screenshots/seek-panel.png" width="370" alt="深色面板打开时间输入框，选中 00:30">
+  <img src="docs/screenshots/seek-panel.png" width="370" alt="深色 Clear 玻璃面板显示总时长和时分秒输入框">
+  <img src="docs/screenshots/seek-total.png" width="370" alt="深色 Clear 玻璃面板切换到总秒数输入">
 </p>
 
 ### 浅色与深色菜单
 
 <p>
-  <img src="docs/screenshots/more-light.png" width="370" alt="浅色面板的更多菜单，显示主题、倍速锁定和全屏按钮">
-  <img src="docs/screenshots/more-dark.png" width="370" alt="深色面板的更多菜单，显示主题、倍速锁定和全屏按钮">
+  <img src="docs/screenshots/more-light.png" width="370" alt="浅色更多菜单，显示主题、跳转步长、倍速锁定和全屏按钮">
+  <img src="docs/screenshots/more-dark.png" width="370" alt="深色更多菜单，显示主题、跳转步长、倍速锁定和全屏按钮">
 </p>
 
 ### 液态玻璃折射
+
+Chromium 会在玻璃边缘折射视频画面，面板中央保留画面细节。Safari 等使用 WebKit 的浏览器通过半透明玻璃和边缘高光呈现 Clear 效果。
 
 <img src="docs/screenshots/glass-refraction.png" width="370" alt="彩色条纹透过液态玻璃面板，在边缘形成折射">
 
@@ -28,8 +36,8 @@
 
 | 操作 | 用法 |
 | --- | --- |
-| 快进或快退 | 点前进或后退按钮，每次移动 5 秒。 |
-| 指定时间跳转 | 点面板上的时间，输入 `90`、`1:30`、`1:02:30` 或 `90.5`，再点箭头确认。 |
+| 快进或快退 | 点双箭头按当前步长跳转，默认 5 秒。在「更多」中点秒表图标可循环切换 5、30、60 秒，长按任一双箭头也能打开设置。 |
+| 指定时间跳转 | 点面板上的当前时间，可查看总时长。在「时」「分」「秒」分别输入 `1`、`2`、`30`，再点箭头跳到 `01:02:30`。点铅笔图标可切换为总秒数输入，例如 `3750` 秒。 |
 | 调整倍速 | 点当前倍速，在 0.5× 到 3× 的 8 档预设中选择。打开「更多」里的倍速锁定，可在播放器重设倍速后恢复所选速度。 |
 | 网页全屏 | 在「更多」里点全屏图标，控制面板会随视频保留。 |
 | 切换主题 | 在「更多」里点主题图标，切换浅色或深色。长按图标可恢复自动配色。 |

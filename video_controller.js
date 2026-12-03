@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         video_controller(视频精确控制面板)
 // @namespace    http://tampermonkey.net/
-// @version      3.12
+// @version      3.15
 // @description  液态玻璃风格移动端网页视频控制面板；兼容 Android 与 iOS/iPadOS
 // @author       wen2so
 // @match        *://*/*
@@ -22,6 +22,8 @@
   const STATE_KEY = "cvc_panel_visible";
   const POS_KEY = "cvc_toggle_pos";
   const THEME_KEY = "cvc_theme_mode";
+  const SKIP_STEP_KEY = "cvc_skip_step";
+  const SKIP_STEPS = [5, 30, 60];
   const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 3];
   const IS_TOP = window.top === window.self;
   if (!IS_TOP) {
@@ -38,10 +40,16 @@
     clapperboard: `<path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z" />
       <path d="m6.2 5.3 3.1 3.9" /><path d="m12.4 3.4 3.1 4" /><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />`,
     "chevron-down": `<path d="m6 9 6 6 6-6" />`,
-    "rotate-ccw": `<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" />`,
-    "rotate-cw": `<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" />`,
+    "chevrons-left": `<path d="m11 17-5-5 5-5" /><path d="m18 17-5-5 5-5" />`,
+    "chevrons-right": `<path d="m6 17 5-5-5-5" /><path d="m13 17 5-5-5-5" />`,
     gauge: `<path d="m12 14 4-4" /><path d="M3.34 19a10 10 0 1 1 17.32 0" />`,
     clock: `<circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" />`,
+    timer: `<path d="M10 2h4" /><path d="M12 14v-4" /><circle cx="12" cy="14" r="8" />`,
+    pencil: `<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+      <path d="m15 5 4 4" />`,
+    "pencil-off": `<path d="m10 10-6.157 6.162a2 2 0 0 0-.5.833l-1.322 4.36a.5.5 0 0 0 .622.624l4.358-1.323a2 2 0 0 0 .83-.5L14 13.982" />
+      <path d="m12.829 7.172 4.359-4.346a1 1 0 1 1 3.986 3.986l-4.353 4.353" />
+      <path d="m15 5 4 4" /><path d="m2 2 20 20" />`,
     sun: `<circle cx="12" cy="12" r="4" />
       <path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4" />`,
     moon: `<path d="M20.9 14.7A8.8 8.8 0 0 1 9.3 3.1 9.1 9.1 0 1 0 20.9 14.7Z" />`,
@@ -67,6 +75,8 @@
   style.textContent = `
     #custom-video-ctrl {
       color-scheme: dark;
+      --cvc-icon-size: 16px;
+      --cvc-text-size: 16px;
       --cvc-glass-tint: rgba(14, 18, 28, 0.55);
       --cvc-glass-base: #1d2330;
       --cvc-glass-edge: rgba(18, 24, 36, 0.27);
@@ -116,7 +126,8 @@
       border: 0;
       border-radius: 33px;
       color: var(--cvc-text);
-      font: 14px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font: var(--cvc-text-size)/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-variant-numeric: tabular-nums;
       -webkit-text-size-adjust: 100%;
       -webkit-user-select: none;
       user-select: none;
@@ -197,7 +208,7 @@
     #custom-video-ctrl .cvc-toolbar {
       order: 1;
       display: grid;
-      grid-template-columns: 44px minmax(44px, 1fr) minmax(44px, 1fr) minmax(62px, 1.2fr) minmax(52px, 1.4fr) 44px;
+      grid-template-columns: 44px repeat(3, minmax(44px, 1fr)) minmax(72px, 1.25fr) 44px;
       gap: 4px;
     }
     #custom-video-ctrl button, #custom-video-ctrl input {
@@ -213,12 +224,13 @@
       background: transparent;
       color: var(--cvc-text);
       font: inherit;
-      line-height: 1.15;
+      font-variant-numeric: inherit;
     }
     #custom-video-ctrl button {
       cursor: pointer;
       white-space: nowrap;
       touch-action: manipulation;
+      line-height: 1;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -227,8 +239,8 @@
     #custom-video-ctrl .cvc-icon {
       display: block;
       flex: none;
-      width: 20px;
-      height: 20px;
+      width: var(--cvc-icon-size);
+      height: var(--cvc-icon-size);
       pointer-events: none;
     }
     #custom-video-ctrl .cvc-icon-active,
@@ -263,30 +275,25 @@
       }
     }
     #custom-video-ctrl :focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
-    #custom-video-ctrl .cvc-skip-step { font-size: 11px; font-variant-numeric: tabular-nums; }
-    #custom-video-ctrl #cvc-speed {
+    #custom-video-ctrl [data-skip],
+    #custom-video-ctrl #cvc-skip-step,
+    #custom-video-ctrl #cvc-speed,
+    #custom-video-ctrl #cvc-time-display {
       flex-direction: column;
-      gap: 3px;
-      font-size: 13px;
-      line-height: 1;
-      font-variant-numeric: tabular-nums;
+      padding-inline: 1px;
     }
-    #custom-video-ctrl #cvc-speed .cvc-icon { width: 14px; height: 14px; }
-    #custom-video-ctrl .cvc-speed-value {
+    #custom-video-ctrl [data-skip] { -webkit-touch-callout: none; }
+    #custom-video-ctrl .cvc-speed-value,
+    #custom-video-ctrl .cvc-current {
       max-width: 100%;
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    #custom-video-ctrl #cvc-time-display {
-      flex-direction: column;
-      gap: 1px;
-      font-size: 12px;
-      line-height: 1;
-      font-variant-numeric: tabular-nums;
-      padding: 2px 1px;
+    #custom-video-ctrl .cvc-duration {
+      grid-column: 1 / -1;
+      text-align: center;
+      opacity: 0.8;
     }
-    #cvc-time-display .cvc-icon { width: 12px; height: 12px; }
-    #cvc-time-display .cvc-duration { font-size: 10px; }
     #custom-video-ctrl .cvc-drawer {
       display: grid;
       gap: 4px;
@@ -300,7 +307,7 @@
       font-variant-numeric: tabular-nums;
     }
     #custom-video-ctrl .cvc-site-rate { grid-column: 1 / -1; }
-    #custom-video-ctrl .cvc-more { grid-template-columns: minmax(0, 1fr) repeat(2, 44px); align-items: center; }
+    #custom-video-ctrl .cvc-more { grid-template-columns: minmax(0, 1fr) repeat(3, 44px); align-items: center; }
     #custom-video-ctrl #cvc-theme {
       justify-self: start;
       width: 44px;
@@ -316,18 +323,33 @@
       background-color: var(--cvc-btn-selected);
       box-shadow: inset 0 0 0 1px currentColor;
     }
-    #custom-video-ctrl .cvc-seek { grid-template-columns: minmax(0, 1fr) 44px; }
-    #custom-video-ctrl #cvc-time-input {
+    #custom-video-ctrl .cvc-seek { grid-template-columns: 44px minmax(0, 1fr) 44px; }
+    #custom-video-ctrl .cvc-time-parts {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) auto minmax(0, 1fr) auto minmax(0, 1.15fr);
+      align-items: center;
+      gap: 3px;
+      direction: ltr;
+    }
+    #custom-video-ctrl .cvc-time-field { position: relative; min-width: 0; }
+    #custom-video-ctrl .cvc-time-field input {
       -webkit-appearance: none;
       appearance: none;
-      padding-inline: 10px;
-      font-size: 16px;
+      width: 100%;
+      padding-inline: 6px 23px;
       background: var(--cvc-input-bg);
       border-color: var(--cvc-btn-border);
       -webkit-user-select: text;
       user-select: text;
     }
-    #custom-video-ctrl #cvc-time-input::placeholder { color: inherit; opacity: 0.72; }
+    #custom-video-ctrl .cvc-time-field input::placeholder { color: inherit; opacity: 0.72; }
+    #custom-video-ctrl .cvc-time-unit {
+      position: absolute;
+      inset-inline-end: 5px;
+      top: 50%;
+      transform: translateY(-50%);
+      pointer-events: none;
+    }
     #custom-video-ctrl #cvc-hint {
       position: absolute;
       bottom: calc(100% + 6px);
@@ -342,7 +364,6 @@
       background-image: linear-gradient(154deg, var(--cvc-glass-edge), transparent 60%);
       box-shadow: var(--cvc-shadow);
       color: var(--cvc-text);
-      font-size: 13px;
       text-align: center;
       pointer-events: none;
     }
@@ -384,10 +405,10 @@
         width: calc(100% - 8px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
         padding: 4px;
       }
-      #custom-video-ctrl .cvc-toolbar { gap: 2px; }
+      #custom-video-ctrl .cvc-toolbar { column-gap: 2px; }
     }
     @media (max-width: 319px) {
-      #custom-video-ctrl .cvc-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      #custom-video-ctrl .cvc-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
     }
     html.cvc-web-full, html.cvc-web-full body { overflow: hidden !important; }
     .cvc-web-stage {
@@ -441,11 +462,11 @@
       <button type="button" id="cvc-toggle" aria-expanded="false" aria-label="展开视频工具" title="展开视频工具">
         ${icon("clapperboard", "cvc-icon-default")}${icon("chevron-down", "cvc-icon-active")}
       </button>
-      <button type="button" data-skip="-5" aria-label="后退 5 秒" title="后退 5 秒">
-        ${icon("rotate-ccw")}<span class="cvc-skip-step" aria-hidden="true">5s</span>
+      <button type="button" data-skip="-5" aria-label="后退 5 秒" title="后退 5 秒，长按设置跳转步长">
+        ${icon("chevrons-left")}<span class="cvc-skip-step" aria-hidden="true">5s</span>
       </button>
-      <button type="button" data-skip="5" aria-label="前进 5 秒" title="前进 5 秒">
-        ${icon("rotate-cw")}<span class="cvc-skip-step" aria-hidden="true">5s</span>
+      <button type="button" data-skip="5" aria-label="前进 5 秒" title="前进 5 秒，长按设置跳转步长">
+        ${icon("chevrons-right")}<span class="cvc-skip-step" aria-hidden="true">5s</span>
       </button>
       <button type="button" id="cvc-speed" aria-expanded="false" aria-controls="cvc-speed-panel"
         aria-label="播放倍速，当前 1×" title="播放倍速，当前 1×">
@@ -453,9 +474,9 @@
         <span class="cvc-speed-value" aria-hidden="true">1×</span>
       </button>
       <button type="button" id="cvc-time-display" aria-expanded="false" aria-controls="cvc-seek-panel"
-        aria-label="跳转到指定时间，00:00 / --:--" title="跳转到指定时间">
+        aria-label="跳转到指定时间，当前 00:00" title="跳转到指定时间，当前 00:00">
         ${icon("clock")}
-        <span class="cvc-current">00:00</span><span class="cvc-duration">/ --:--</span>
+        <span class="cvc-current" aria-hidden="true">00:00</span>
       </button>
       <button type="button" id="cvc-more-btn" aria-expanded="false" aria-controls="cvc-more-panel"
         aria-label="更多视频控制" title="更多视频控制">${icon("ellipsis")}</button>
@@ -469,6 +490,9 @@
       <button type="button" id="cvc-theme" aria-label="切换颜色模式" aria-keyshortcuts="Shift+Enter">
         ${icon("sun", "cvc-icon-sun")}${icon("moon", "cvc-icon-moon")}
       </button>
+      <button type="button" id="cvc-skip-step" aria-label="跳转步长 5 秒，点击切换" title="跳转步长 5 秒，点击切换">
+        ${icon("timer")}<span class="cvc-skip-step" aria-hidden="true">5s</span>
+      </button>
       <button type="button" id="cvc-rate-lock" aria-pressed="false" aria-label="锁定倍速" title="锁定倍速">
         ${icon("lock-open", "cvc-icon-default")}${icon("lock", "cvc-icon-active")}
       </button>
@@ -477,8 +501,34 @@
       </button>
     </div>
     <form id="cvc-seek-panel" class="cvc-drawer cvc-seek" aria-label="跳转到指定时间" novalidate hidden>
-      <input type="text" id="cvc-time-input" aria-label="目标时间，秒或分秒" aria-describedby="cvc-hint"
-        placeholder="90 或 1:30" enterkeyhint="go" autocomplete="off" spellcheck="false">
+      <span class="cvc-duration" hidden></span>
+      <button type="button" id="cvc-time-mode" aria-label="按总秒数输入" aria-pressed="false" title="切换到总秒数">
+        ${icon("pencil", "cvc-icon-default")}${icon("pencil-off", "cvc-icon-active")}
+      </button>
+      <div class="cvc-time-parts" role="group" aria-label="时分秒">
+        <label class="cvc-time-field">
+          <input type="text" id="cvc-time-hours" aria-label="小时" aria-describedby="cvc-hint"
+            placeholder="00" inputmode="numeric" enterkeyhint="go" autocomplete="off" spellcheck="false">
+          <span class="cvc-time-unit" aria-hidden="true">时</span>
+        </label>
+        <span aria-hidden="true">:</span>
+        <label class="cvc-time-field">
+          <input type="text" id="cvc-time-minutes" aria-label="分钟" aria-describedby="cvc-hint"
+            placeholder="00" inputmode="numeric" enterkeyhint="go" autocomplete="off" spellcheck="false">
+          <span class="cvc-time-unit" aria-hidden="true">分</span>
+        </label>
+        <span aria-hidden="true">:</span>
+        <label class="cvc-time-field">
+          <input type="text" id="cvc-time-seconds" aria-label="秒钟" aria-describedby="cvc-hint"
+            placeholder="00" inputmode="decimal" enterkeyhint="go" autocomplete="off" spellcheck="false">
+          <span class="cvc-time-unit" aria-hidden="true">秒</span>
+        </label>
+      </div>
+      <label class="cvc-time-field cvc-time-total" hidden>
+        <input type="text" id="cvc-time-input" aria-label="总秒数" aria-describedby="cvc-hint"
+          placeholder="90 或 90.5" inputmode="decimal" enterkeyhint="go" autocomplete="off" spellcheck="false">
+        <span class="cvc-time-unit" aria-hidden="true">秒</span>
+      </label>
       <button type="submit" id="cvc-apply-btn" aria-label="跳转" title="跳转">${icon("arrow-right")}</button>
     </form>
     <div id="cvc-hint" role="status" aria-live="polite" aria-atomic="true"></div>
@@ -488,8 +538,18 @@
   const glassMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: no-preference)");
   const timeDisplay = controller.querySelector("#cvc-time-display");
   const currentTimeText = timeDisplay.querySelector(".cvc-current");
-  const durationText = timeDisplay.querySelector(".cvc-duration");
+  const seekPanel = controller.querySelector("#cvc-seek-panel");
+  const durationText = seekPanel.querySelector(".cvc-duration");
   const timeInput = controller.querySelector("#cvc-time-input");
+  const timeHours = controller.querySelector("#cvc-time-hours");
+  const timeMinutes = controller.querySelector("#cvc-time-minutes");
+  const timeSeconds = controller.querySelector("#cvc-time-seconds");
+  const timeMode = controller.querySelector("#cvc-time-mode");
+  const timeParts = controller.querySelector(".cvc-time-parts");
+  const timeTotal = controller.querySelector(".cvc-time-total");
+  const timeInputs = [timeHours, timeMinutes, timeSeconds, timeInput];
+  const skipButtons = controller.querySelectorAll("[data-skip]");
+  const skipStepButton = controller.querySelector("#cvc-skip-step");
   const speedButton = controller.querySelector("#cvc-speed");
   const speedValue = speedButton.querySelector(".cvc-speed-value");
   const speedPanel = controller.querySelector("#cvc-speed-panel");
@@ -499,7 +559,6 @@
   const moreBtn = controller.querySelector("#cvc-more-btn");
   const morePanel = controller.querySelector("#cvc-more-panel");
   const themeButton = controller.querySelector("#cvc-theme");
-  const seekPanel = controller.querySelector("#cvc-seek-panel");
   const lockBtn = controller.querySelector("#cvc-rate-lock");
   const fullscreenBtn = controller.querySelector("#cvc-fullscreen");
   const hintEl = controller.querySelector("#cvc-hint");
@@ -637,6 +696,9 @@
   let stateLoaded = false;
   let userToggledBeforeLoad = false;
   let togglePos = null;
+  let skipStep = SKIP_STEPS[0];
+  let userChangedSkipStep = false;
+  let skipStepWrite = Promise.resolve();
 
   const clampPos = (pos) => {
     const half = 22;
@@ -663,14 +725,18 @@
     controller.style.transform = "translate(-50%, -50%)";
   };
 
+  const clearSeekError = () => {
+    for (const input of timeInputs) input.removeAttribute("aria-invalid");
+    hintEl.textContent = "";
+  };
+
   const setDrawer = (name) => {
     for (const drawer of drawers) {
       const open = drawer.name === name;
       drawer.panel.hidden = !open;
       drawer.button.setAttribute("aria-expanded", String(open));
     }
-    timeInput.removeAttribute("aria-invalid");
-    hintEl.textContent = "";
+    clearSeekError();
   };
 
   let glassAnimation = null;
@@ -712,15 +778,33 @@
     applyTogglePos();
   };
 
+  const applySkipStep = (step) => {
+    skipStep = step;
+    for (const button of skipButtons) {
+      const backward = Number(button.dataset.skip) < 0;
+      button.dataset.skip = String(backward ? -step : step);
+      const label = `${backward ? "后退" : "前进"} ${step} 秒`;
+      button.setAttribute("aria-label", label);
+      button.title = `${label}，长按设置跳转步长`;
+      button.querySelector(".cvc-skip-step").textContent = `${step}s`;
+    }
+    const label = `跳转步长 ${step} 秒，点击切换`;
+    skipStepButton.setAttribute("aria-label", label);
+    skipStepButton.title = label;
+    skipStepButton.querySelector(".cvc-skip-step").textContent = `${step}s`;
+  };
+
   // 读取完成前保持 hidden，避免首帧闪现
   const initState = async () => {
-    const [saved, pos] = await Promise.all([
+    const [saved, pos, step] = await Promise.all([
       Storage.get(STATE_KEY, true),
-      Storage.get(POS_KEY, null)
+      Storage.get(POS_KEY, null),
+      Storage.get(SKIP_STEP_KEY, SKIP_STEPS[0])
     ]);
     stateLoaded = true;
     if (!userToggledBeforeLoad) panelVisible = saved !== false;
     if (pos && typeof pos.x === "number" && typeof pos.y === "number") togglePos = pos;
+    if (!userChangedSkipStep && SKIP_STEPS.includes(Number(step))) applySkipStep(Number(step));
     applyToUI();
   };
 
@@ -1055,23 +1139,28 @@
     hintTimer = setTimeout(() => { hintEl.textContent = ""; }, 3000);
   };
 
-  const formatTime = (seconds) => {
+  const formatTime = (seconds, includeHours = false) => {
     if (!isFinite(seconds) || seconds < 0) return "--:--";
     const h = Math.floor(seconds / 3600);
     const m = Math.floor((seconds % 3600) / 60);
     const s = Math.floor(seconds % 60);
     const pad = (n) => n.toString().padStart(2, "0");
-    return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+    return includeHours || h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
   };
 
   const handleTimeUpdate = function () {
     if (this !== activeVideo || !this) return;
-    const current = formatTime(this.currentTime);
-    const duration = "/ " + formatTime(this.duration);
+    const includeHours = Number.isFinite(this.duration) && this.duration >= 3600;
+    const current = formatTime(this.currentTime, includeHours);
+    const duration = Number.isFinite(this.duration) && this.duration >= 0
+      ? `总时长 ${formatTime(this.duration, includeHours)}` : "";
     if (currentTimeText.textContent === current && durationText.textContent === duration) return;
     currentTimeText.textContent = current;
     durationText.textContent = duration;
-    timeDisplay.setAttribute("aria-label", "跳转到指定时间，" + current + " " + duration);
+    durationText.hidden = !duration;
+    const label = `跳转到指定时间，当前 ${current}${duration ? "，" + duration : ""}`;
+    timeDisplay.setAttribute("aria-label", label);
+    timeDisplay.title = label;
   };
 
   const syncRateMenu = (video) => {
@@ -1323,14 +1412,44 @@
     Storage.set(STATE_KEY, panelVisible);
   });
 
-  controller.querySelectorAll("[data-skip]").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const skip = parseInt(btn.dataset.skip, 10);
-      if (isNaN(skip)) return;
-      const video = getTargetVideo();
-      if (video) seekVideo(video, skip, true);
+  for (const button of skipButtons) {
+    let holdTimer;
+    let held = false;
+    const cancelHold = () => clearTimeout(holdTimer);
+    button.addEventListener("pointerdown", (e) => {
+      if (!e.isPrimary || e.button !== 0) return;
+      cancelHold();
+      held = false;
+      holdTimer = setTimeout(() => {
+        if (!button.isConnected || !panelVisible) return;
+        held = true;
+        if (morePanel.hidden) animateDrawer("more");
+        skipStepButton.focus({ preventScroll: true });
+      }, 550);
     });
+    for (const event of ["pointerup", "pointercancel", "pointerleave"]) {
+      button.addEventListener(event, cancelHold);
+    }
+    button.addEventListener("contextmenu", (e) => e.preventDefault());
+    button.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (held && e.detail) {
+        held = false;
+        skipStepButton.focus({ preventScroll: true });
+        return;
+      }
+      const video = getTargetVideo();
+      if (!video) return;
+      seekVideo(video, Number(button.dataset.skip), true);
+      if (!morePanel.hidden) animateDrawer(null);
+    });
+  }
+
+  skipStepButton.addEventListener("click", () => {
+    const nextStep = SKIP_STEPS[(SKIP_STEPS.indexOf(skipStep) + 1) % SKIP_STEPS.length];
+    userChangedSkipStep = true;
+    applySkipStep(nextStep);
+    skipStepWrite = skipStepWrite.then(() => Storage.set(SKIP_STEP_KEY, nextStep));
   });
 
   const openSpeedDrawer = () => {
@@ -1417,47 +1536,105 @@
     saveThemeMode(isLightTheme ? "dark" : "light");
   });
 
+  const parseTime = (value) => {
+    const text = value.trim().replace(/：/g, ":").replace(",", ".");
+    const match = /^(\d+(?::\d+){0,2})(\.\d+)?$/.exec(text);
+    if (!match) return null;
+    const parts = match[1].split(":").map(Number);
+    if (parts.slice(1).some((part) => part >= 60)) return null;
+    const seconds = parts.reduce((total, part) => total * 60 + part, 0);
+    const fraction = match[2] || "";
+    const target = seconds + Number(`0${fraction}`);
+    return Number.isFinite(target) ? { seconds, fraction, target } : null;
+  };
+
+  const readSeekFields = () => {
+    if (!timeTotal.hidden) return { field: timeInput, time: parseTime(timeInput.value) };
+    const hours = timeHours.value.trim();
+    const minutes = timeMinutes.value.trim();
+    const seconds = timeSeconds.value.trim();
+    if ((!hours && !minutes && !seconds) || !/^\d*$/.test(hours) || !Number.isFinite(Number(hours) * 3600)) {
+      return { field: timeHours };
+    }
+    if (!/^\d*$/.test(minutes) || Number(minutes) >= 60) return { field: timeMinutes };
+    if (seconds && !/^\d+(?:[.,]\d+)?$/.test(seconds)) return { field: timeSeconds };
+    return { field: timeSeconds, time: parseTime(`${hours || 0}:${minutes || 0}:${seconds || 0}`) };
+  };
+
+  const fillSeekFields = ({ seconds, fraction = "" }) => {
+    const [hours, minutes, wholeSeconds] = formatTime(seconds, true).split(":");
+    timeHours.value = hours;
+    timeMinutes.value = minutes;
+    timeSeconds.value = wholeSeconds + fraction;
+    timeInput.value = `${seconds}${fraction}`;
+  };
+
+  const focusSeekField = () => {
+    const clockField = activeVideo?.duration >= 3600 || Number(timeHours.value) > 0 ? timeHours : timeMinutes;
+    const input = timeTotal.hidden ? clockField : timeInput;
+    input.focus({ preventScroll: true });
+  };
+
+  for (const input of timeInputs) {
+    input.addEventListener("focus", () => input.select());
+  }
+
   timeDisplay.addEventListener("click", () => {
     if (!seekPanel.hidden) { animateDrawer(null); return; }
     const video = getTargetVideo();
     if (!video) return;
+    const position = video.currentTime;
+    fillSeekFields({ seconds: Number.isFinite(position) && position >= 0 ? Math.floor(position) : 0 });
     animateDrawer("seek");
-    timeInput.value = formatTime(video.currentTime || 0);
-    timeInput.focus({ preventScroll: true });
-    timeInput.select();
+    focusSeekField();
   });
 
-  const parseTime = (value) => {
-    const text = value.trim().replace(/：/g, ":");
-    if (!/^(?:\d+:){0,2}\d+(?:\.\d+)?$/.test(text)) return NaN;
-    const parts = text.split(":").map(Number);
-    if (parts.slice(1).some((part) => part >= 60)) return NaN;
-    return parts.reduce((total, part) => total * 60 + part, 0);
+  timeMode.addEventListener("click", () => {
+    const { time } = readSeekFields();
+    if (time) fillSeekFields(time);
+    const useTotal = timeTotal.hidden;
+    timeParts.hidden = useTotal;
+    timeTotal.hidden = !useTotal;
+    timeMode.setAttribute("aria-pressed", String(useTotal));
+    timeMode.title = useTotal ? "切换到时分秒" : "切换到总秒数";
+    clearSeekError();
+    focusSeekField();
+  });
+
+  const setSeekError = (field, message) => {
+    field.setAttribute("aria-invalid", "true");
+    showHint(message);
+    field.focus({ preventScroll: true });
   };
 
-  timeInput.addEventListener("input", () => {
-    timeInput.removeAttribute("aria-invalid");
-    hintEl.textContent = "";
+  timeParts.addEventListener("paste", (e) => {
+    const value = e.clipboardData?.getData("text/plain");
+    if (!value || !/[:：]/.test(value)) return;
+    e.preventDefault();
+    const time = parseTime(value);
+    clearSeekError();
+    if (time) fillSeekFields(time);
+    else setSeekError(e.target, "请输入有效的时间，例如 01:02:30");
   });
+
   const submitTime = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    const target = parseTime(timeInput.value);
-    if (!Number.isFinite(target)) {
-      timeInput.setAttribute("aria-invalid", "true");
-      showHint("请输入秒数或时间，例如 90、1:30 或 1:02:30");
-      timeInput.focus({ preventScroll: true });
+    const { field, time } = readSeekFields();
+    if (!time) {
+      setSeekError(field, timeTotal.hidden ? "请输入时分秒，分和秒须小于 60" : "请输入总秒数，例如 90 或 90.5");
       return;
     }
     const video = getTargetVideo();
     if (!video) return;
-    seekVideo(video, target);
+    seekVideo(video, time.target);
     animateDrawer(null);
     timeDisplay.focus({ preventScroll: true });
   };
+  seekPanel.addEventListener("input", clearSeekError);
   seekPanel.addEventListener("submit", submitTime);
-  timeInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.isComposing) submitTime(e);
+  seekPanel.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing && timeInputs.includes(e.target)) submitTime(e);
   });
 
   controller.addEventListener("keydown", (e) => {
