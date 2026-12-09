@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         video_controller(视频精确控制面板)
 // @namespace    http://tampermonkey.net/
-// @version      3.15
+// @version      3.17
 // @description  液态玻璃风格移动端网页视频控制面板；兼容 Android 与 iOS/iPadOS
 // @author       wen2so
 // @match        *://*/*
@@ -133,6 +133,16 @@
       user-select: none;
       touch-action: manipulation;
       -webkit-tap-highlight-color: transparent;
+    }
+    #custom-video-ctrl.cvc-host { padding: 0; pointer-events: none; }
+    #custom-video-ctrl > iframe.cvc-controls-frame {
+      display: block;
+      width: 100%;
+      height: 0;
+      border: 0;
+      border-radius: inherit;
+      background: transparent;
+      pointer-events: auto;
     }
     #custom-video-ctrl .cvc-glass {
       position: absolute;
@@ -326,7 +336,7 @@
     #custom-video-ctrl .cvc-seek { grid-template-columns: 44px minmax(0, 1fr) 44px; }
     #custom-video-ctrl .cvc-time-parts {
       display: grid;
-      grid-template-columns: minmax(0, 1.05fr) auto minmax(0, 1fr) auto minmax(0, 1.15fr);
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1.4fr);
       align-items: center;
       gap: 3px;
       direction: ltr;
@@ -350,7 +360,7 @@
       transform: translateY(-50%);
       pointer-events: none;
     }
-    #custom-video-ctrl #cvc-hint {
+    #custom-video-ctrl .cvc-hint {
       position: absolute;
       bottom: calc(100% + 6px);
       left: 50%;
@@ -368,20 +378,27 @@
       pointer-events: none;
     }
     @supports ((backdrop-filter: saturate(1)) or (-webkit-backdrop-filter: saturate(1))) {
-      #custom-video-ctrl #cvc-hint {
+      #custom-video-ctrl .cvc-hint {
         background-color: var(--cvc-glass-tint);
         -webkit-backdrop-filter: var(--cvc-glass-backdrop);
         backdrop-filter: var(--cvc-glass-backdrop);
       }
     }
     @media (prefers-reduced-transparency: reduce) {
-      #custom-video-ctrl #cvc-hint {
+      #custom-video-ctrl .cvc-hint {
         background-color: var(--cvc-glass-base);
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
       }
     }
-    #cvc-hint:empty { display: none; }
+    #custom-video-ctrl .cvc-hint:empty { display: none; }
+    #custom-video-ctrl #cvc-hint {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
     #custom-video-ctrl.hidden {
       display: flex !important;
       visibility: visible;
@@ -401,14 +418,27 @@
       cursor: grab;
     }
     @media (max-width: 359px) {
-      #custom-video-ctrl:not(.hidden) {
+      #custom-video-ctrl.cvc-host:not(.hidden) {
         width: calc(100% - 8px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
-        padding: 4px;
       }
-      #custom-video-ctrl .cvc-toolbar { column-gap: 2px; }
     }
-    @media (max-width: 319px) {
-      #custom-video-ctrl .cvc-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; }
+    html.cvc-controls-document, html.cvc-controls-document body {
+      margin: 0;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background: transparent;
+    }
+    #custom-video-ctrl.cvc-controls {
+      position: relative;
+      inset: auto;
+      transform: none;
+      width: 100%;
+    }
+    #custom-video-ctrl.cvc-compact:not(.hidden) { padding: 4px; }
+    #custom-video-ctrl.cvc-compact .cvc-toolbar { column-gap: 2px; }
+    #custom-video-ctrl.cvc-two-rows .cvc-toolbar {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 2px;
     }
     html.cvc-web-full, html.cvc-web-full body { overflow: hidden !important; }
     .cvc-web-stage {
@@ -439,7 +469,7 @@
   if (oldController) oldController.remove();
   const controller = document.createElement("div");
   controller.id = "custom-video-ctrl";
-  controller.className = "hidden";
+  controller.className = "cvc-host hidden";
   controller.innerHTML = `
     <div class="cvc-glass" aria-hidden="true">
       <svg class="cvc-glass-filter" width="0" height="0" xmlns="http://www.w3.org/2000/svg" focusable="false">
@@ -458,6 +488,18 @@
       </svg>
       <span class="cvc-glass-light"></span>
     </div>
+    <div class="cvc-hint" aria-hidden="true"></div>
+  `;
+
+  const controlsFrame = document.createElement("iframe");
+  controlsFrame.className = "cvc-controls-frame";
+  controlsFrame.title = "视频控制面板";
+  controller.appendChild(controlsFrame);
+
+  const controls = document.createElement("div");
+  controls.id = controller.id;
+  controls.className = "cvc-controls hidden";
+  controls.innerHTML = `
     <div class="cvc-toolbar" role="group" aria-label="视频控制">
       <button type="button" id="cvc-toggle" aria-expanded="false" aria-label="展开视频工具" title="展开视频工具">
         ${icon("clapperboard", "cvc-icon-default")}${icon("chevron-down", "cvc-icon-active")}
@@ -508,19 +550,19 @@
       <div class="cvc-time-parts" role="group" aria-label="时分秒">
         <label class="cvc-time-field">
           <input type="text" id="cvc-time-hours" aria-label="小时" aria-describedby="cvc-hint"
-            placeholder="00" inputmode="numeric" enterkeyhint="go" autocomplete="off" spellcheck="false">
+            inputmode="numeric" enterkeyhint="go" autocomplete="off" spellcheck="false">
           <span class="cvc-time-unit" aria-hidden="true">时</span>
         </label>
         <span aria-hidden="true">:</span>
         <label class="cvc-time-field">
           <input type="text" id="cvc-time-minutes" aria-label="分钟" aria-describedby="cvc-hint"
-            placeholder="00" inputmode="numeric" enterkeyhint="go" autocomplete="off" spellcheck="false">
+            inputmode="numeric" enterkeyhint="go" autocomplete="off" spellcheck="false">
           <span class="cvc-time-unit" aria-hidden="true">分</span>
         </label>
         <span aria-hidden="true">:</span>
         <label class="cvc-time-field">
           <input type="text" id="cvc-time-seconds" aria-label="秒钟" aria-describedby="cvc-hint"
-            placeholder="00" inputmode="decimal" enterkeyhint="go" autocomplete="off" spellcheck="false">
+            inputmode="decimal" enterkeyhint="go" autocomplete="off" spellcheck="false">
           <span class="cvc-time-unit" aria-hidden="true">秒</span>
         </label>
       </div>
@@ -536,37 +578,74 @@
 
   const glass = controller.querySelector(".cvc-glass");
   const glassMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: no-preference)");
-  const timeDisplay = controller.querySelector("#cvc-time-display");
+  const timeDisplay = controls.querySelector("#cvc-time-display");
   const currentTimeText = timeDisplay.querySelector(".cvc-current");
-  const seekPanel = controller.querySelector("#cvc-seek-panel");
+  const seekPanel = controls.querySelector("#cvc-seek-panel");
   const durationText = seekPanel.querySelector(".cvc-duration");
-  const timeInput = controller.querySelector("#cvc-time-input");
-  const timeHours = controller.querySelector("#cvc-time-hours");
-  const timeMinutes = controller.querySelector("#cvc-time-minutes");
-  const timeSeconds = controller.querySelector("#cvc-time-seconds");
-  const timeMode = controller.querySelector("#cvc-time-mode");
-  const timeParts = controller.querySelector(".cvc-time-parts");
-  const timeTotal = controller.querySelector(".cvc-time-total");
+  const timeInput = controls.querySelector("#cvc-time-input");
+  const timeHours = controls.querySelector("#cvc-time-hours");
+  const timeMinutes = controls.querySelector("#cvc-time-minutes");
+  const timeSeconds = controls.querySelector("#cvc-time-seconds");
+  const timeMode = controls.querySelector("#cvc-time-mode");
+  const timeParts = controls.querySelector(".cvc-time-parts");
+  const timeTotal = controls.querySelector(".cvc-time-total");
   const timeInputs = [timeHours, timeMinutes, timeSeconds, timeInput];
-  const skipButtons = controller.querySelectorAll("[data-skip]");
-  const skipStepButton = controller.querySelector("#cvc-skip-step");
-  const speedButton = controller.querySelector("#cvc-speed");
+  const skipButtons = controls.querySelectorAll("[data-skip]");
+  const skipStepButton = controls.querySelector("#cvc-skip-step");
+  const speedButton = controls.querySelector("#cvc-speed");
   const speedValue = speedButton.querySelector(".cvc-speed-value");
-  const speedPanel = controller.querySelector("#cvc-speed-panel");
+  const speedPanel = controls.querySelector("#cvc-speed-panel");
   const rateButtons = [...speedPanel.querySelectorAll("[data-rate]")];
   const siteRateButton = speedPanel.querySelector(".cvc-site-rate");
-  const toggleBtn = controller.querySelector("#cvc-toggle");
-  const moreBtn = controller.querySelector("#cvc-more-btn");
-  const morePanel = controller.querySelector("#cvc-more-panel");
-  const themeButton = controller.querySelector("#cvc-theme");
-  const lockBtn = controller.querySelector("#cvc-rate-lock");
-  const fullscreenBtn = controller.querySelector("#cvc-fullscreen");
-  const hintEl = controller.querySelector("#cvc-hint");
+  const toggleBtn = controls.querySelector("#cvc-toggle");
+  const moreBtn = controls.querySelector("#cvc-more-btn");
+  const morePanel = controls.querySelector("#cvc-more-panel");
+  const themeButton = controls.querySelector("#cvc-theme");
+  const lockBtn = controls.querySelector("#cvc-rate-lock");
+  const fullscreenBtn = controls.querySelector("#cvc-fullscreen");
+  const hintEl = controls.querySelector("#cvc-hint");
+  const visibleHint = controller.querySelector(".cvc-hint");
   const drawers = [
     { name: "speed", button: speedButton, panel: speedPanel },
     { name: "seek", button: timeDisplay, panel: seekPanel },
     { name: "more", button: moreBtn, panel: morePanel }
   ];
+
+  const panelHasFocus = () => controls.ownerDocument.hasFocus() && controls.contains(controls.ownerDocument.activeElement);
+  const resizeControlsFrame = () => {
+    if (controlsFrame.contentDocument !== controls.ownerDocument) return;
+    const height = Math.ceil(controls.getBoundingClientRect().height) + "px";
+    if (controlsFrame.style.height !== height) controlsFrame.style.height = height;
+  };
+  const updateControlsLayout = () => {
+    controls.classList.toggle("cvc-compact", window.innerWidth <= 359);
+    controls.classList.toggle("cvc-two-rows", window.innerWidth <= 319);
+    resizeControlsFrame();
+  };
+  const controlsSizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(resizeControlsFrame) : null;
+  const controlListeners = [];
+  const listenOnControl = (element, type, listener, options) => {
+    controlListeners.push({ element, type, listener, options });
+  };
+
+  // 控件在单独的文档内接收输入，玻璃背景留在主页面。
+  const mountControls = () => {
+    const frameDocument = controlsFrame.contentDocument;
+    if (!frameDocument?.body || controls.ownerDocument === frameDocument) return;
+    frameDocument.documentElement.classList.add("cvc-controls-document");
+    frameDocument.documentElement.lang = "zh-CN";
+    frameDocument.head.appendChild(style.cloneNode(true));
+    frameDocument.body.appendChild(controls);
+    // 旧框架销毁时，浏览器会清除原有的控件监听。
+    for (const { element, type, listener, options } of controlListeners) {
+      element.addEventListener(type, listener, options);
+    }
+    frameDocument.addEventListener("wheel", (e) => e.preventDefault(), { passive: false });
+    controlsSizeObserver?.disconnect();
+    controlsSizeObserver?.observe(controls);
+    updateControlsLayout();
+  };
+  controlsFrame.addEventListener("load", mountControls);
 
   // 参考 archisvaze/liquid-glass 的折射贴图。R/G 编码位移，B 编码斜对角高光。
   const makeGlassMap = (width, height, radius) => {
@@ -725,9 +804,13 @@
     controller.style.transform = "translate(-50%, -50%)";
   };
 
+  const setHintText = (text) => {
+    hintEl.textContent = text;
+    visibleHint.textContent = text;
+  };
   const clearSeekError = () => {
     for (const input of timeInputs) input.removeAttribute("aria-invalid");
-    hintEl.textContent = "";
+    setHintText("");
   };
 
   const setDrawer = (name) => {
@@ -737,6 +820,7 @@
       drawer.button.setAttribute("aria-expanded", String(open));
     }
     clearSeekError();
+    resizeControlsFrame();
   };
 
   let glassAnimation = null;
@@ -771,10 +855,12 @@
 
   const applyToUI = () => {
     controller.classList.toggle("hidden", !panelVisible);
+    controls.classList.toggle("hidden", !panelVisible);
     toggleBtn.setAttribute("aria-expanded", String(panelVisible));
     toggleBtn.setAttribute("aria-label", panelVisible ? "收起视频工具" : "展开视频工具，可拖动调整位置");
     toggleBtn.title = panelVisible ? "收起视频工具" : "展开视频工具，可拖动调整位置";
     if (!panelVisible) setDrawer(null);
+    else resizeControlsFrame();
     applyTogglePos();
   };
 
@@ -934,6 +1020,7 @@
     if (light === isLightTheme) return;
     isLightTheme = light;
     controller.classList.toggle("cvc-light", light);
+    controls.classList.toggle("cvc-light", light);
     const label = light ? "切换到深色" : "切换到浅色";
     themeButton.setAttribute("aria-label", label);
     themeButton.title = `${label}，长按可恢复自动配色`;
@@ -1078,6 +1165,7 @@
 
   const interactionTimes = new WeakMap();
   const isFrameVideo = (video) => video.remote === true;
+  const isPlayingVideo = (video) => !video.paused && !video.ended && video.readyState > 0;
 
   const pickVideo = (videos) => {
     if (!videos.length) return null;
@@ -1088,7 +1176,7 @@
     const oy = vv ? vv.offsetTop : 0;
 
     const factorOf = (video) => 1
-      + (!video.paused && !video.ended && video.readyState > 0 ? 0.3 : 0)
+      + (isPlayingVideo(video) ? 0.3 : 0)
       + (video.duration && isFinite(video.duration) ? 0.05 : 0)
       + Math.min(video.readyState || 0, 4) * 0.01;
 
@@ -1108,19 +1196,23 @@
     let best = null;
     let bestAreaScore = 0;
     let latestInteraction = 0;
+    let bestPlaying = false;
     for (const video of videos) {
       const score = scoreOf(video);
       if (score <= 0) continue;
       const touched = interactionTimes.get(video) || 0;
-      if (touched > latestInteraction || (touched === latestInteraction && score > bestAreaScore)) {
+      const playing = isPlayingVideo(video);
+      if (touched < latestInteraction || (!touched && bestPlaying && !playing)) continue;
+      if (touched > latestInteraction || (!touched && playing && !bestPlaying) || score > bestAreaScore) {
         best = video;
         bestAreaScore = score;
         latestInteraction = touched;
+        bestPlaying = playing;
       }
     }
     if (best) return best;
 
-    return videos.find((v) => !v.paused && !v.ended && v.readyState > 0) ||
+    return videos.find(isPlayingVideo) ||
       videos.find((v) => v.duration && isFinite(v.duration) && v.readyState > 0) ||
       videos[0];
   };
@@ -1134,9 +1226,9 @@
   let hintTimer = null;
 
   const showHint = (text) => {
-    hintEl.textContent = text;
+    setHintText(text);
     clearTimeout(hintTimer);
-    hintTimer = setTimeout(() => { hintEl.textContent = ""; }, 3000);
+    hintTimer = setTimeout(() => setHintText(""), 3000);
   };
 
   const formatTime = (seconds, includeHours = false) => {
@@ -1155,9 +1247,12 @@
     const duration = Number.isFinite(this.duration) && this.duration >= 0
       ? `总时长 ${formatTime(this.duration, includeHours)}` : "";
     if (currentTimeText.textContent === current && durationText.textContent === duration) return;
+    const hideDuration = !duration;
+    const durationVisibilityChanged = durationText.hidden !== hideDuration;
     currentTimeText.textContent = current;
     durationText.textContent = duration;
-    durationText.hidden = !duration;
+    durationText.hidden = hideDuration;
+    if (durationVisibilityChanged && !seekPanel.hidden) resizeControlsFrame();
     const label = `跳转到指定时间，当前 ${current}${duration ? "，" + duration : ""}`;
     timeDisplay.setAttribute("aria-label", label);
     timeDisplay.title = label;
@@ -1302,6 +1397,7 @@
 
   // --- 6. 事件绑定 ---
   let suppressNextToggle = false;
+  let pendingTouchToggle = false;
   let drag = null;
   let lightFrame = null;
   let lightTimer = null;
@@ -1315,10 +1411,14 @@
     glass.classList.remove("cvc-glass-lit");
   };
 
+  const pointerInPage = (e) => {
+    const frameRect = controlsFrame.getBoundingClientRect();
+    return { x: frameRect.left + e.clientX, y: frameRect.top + e.clientY };
+  };
   const moveGlassLight = (e) => {
     if (!glassMotion?.matches || !e.isPrimary) return;
     clearTimeout(lightTimer);
-    lightPoint = { x: e.clientX, y: e.clientY };
+    lightPoint = pointerInPage(e);
     if (lightFrame !== null) return;
     lightFrame = requestAnimationFrame(() => {
       lightFrame = null;
@@ -1329,26 +1429,26 @@
     });
   };
 
-  controller.addEventListener("pointermove", moveGlassLight, { passive: true });
-  controller.addEventListener("pointerdown", moveGlassLight, { passive: true });
-  controller.addEventListener("pointerup", (e) => {
+  listenOnControl(controls, "pointermove", moveGlassLight, { passive: true });
+  listenOnControl(controls, "pointerdown", moveGlassLight, { passive: true });
+  listenOnControl(controls, "pointerup", (e) => {
     if (e.isPrimary && e.pointerType !== "mouse") lightTimer = setTimeout(clearGlassLight, 160);
   }, { passive: true });
-  controller.addEventListener("pointerleave", (e) => {
+  listenOnControl(controls, "pointerleave", (e) => {
     if (e.pointerType === "mouse") clearGlassLight();
   }, { passive: true });
-  controller.addEventListener("pointercancel", clearGlassLight, { passive: true });
+  listenOnControl(controls, "pointercancel", clearGlassLight, { passive: true });
 
   const onPointerDown = (e) => {
     if (panelVisible || (e.pointerType === "mouse" && e.button !== 0)) return;
     if (drag || !e.isPrimary) return;
     suppressNextToggle = false;
-    const rect = toggleBtn.getBoundingClientRect();
+    pendingTouchToggle = false;
+    const rect = controller.getBoundingClientRect();
     drag = {
       previous: togglePos,
       id: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
+      start: pointerInPage(e),
       originX: rect.left + rect.width / 2,
       originY: rect.top + rect.height / 2,
       moved: false
@@ -1358,8 +1458,9 @@
 
   const onPointerMove = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
-    const dx = e.clientX - drag.startX;
-    const dy = e.clientY - drag.startY;
+    const point = pointerInPage(e);
+    const dx = point.x - drag.start.x;
+    const dy = point.y - drag.start.y;
     if (!drag.moved) {
       if (Math.abs(dx) + Math.abs(dy) < 6) return;
       glassAnimation?.cancel();
@@ -1379,18 +1480,22 @@
     }
     drag = null;
     try { toggleBtn.releasePointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
-    if (moved && e.type === "pointerup") {
+    if (e.type !== "pointerup") return;
+    if (moved) {
       suppressNextToggle = true;
       Storage.set(POS_KEY, togglePos);
+    } else if (e.pointerType === "touch") {
+      pendingTouchToggle = true;
     }
   };
 
-  toggleBtn.addEventListener("pointerdown", onPointerDown);
-  toggleBtn.addEventListener("pointermove", onPointerMove, { passive: false });
-  toggleBtn.addEventListener("pointerup", onPointerUp);
-  toggleBtn.addEventListener("pointercancel", onPointerUp);
+  listenOnControl(toggleBtn, "pointerdown", onPointerDown);
+  listenOnControl(toggleBtn, "pointermove", onPointerMove, { passive: false });
+  listenOnControl(toggleBtn, "pointerup", onPointerUp);
+  listenOnControl(toggleBtn, "pointercancel", onPointerUp);
   window.addEventListener("resize", () => {
     glassAnimation?.cancel();
+    updateControlsLayout();
     applyTogglePos();
     if (hasVideo) scheduleRecheck();
   });
@@ -1403,20 +1508,31 @@
     scheduleRecheck();
   }, controller);
 
-  toggleBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
-    if (suppressNextToggle && e.detail !== 0) { suppressNextToggle = false; return; }
+  const togglePanel = () => {
+    pendingTouchToggle = false;
     if (!stateLoaded) userToggledBeforeLoad = true;
     panelVisible = !panelVisible;
     morphGlass(applyToUI);
     Storage.set(STATE_KEY, panelVisible);
+  };
+  // 拖动后浏览器可能不合成下一次点击，收起状态下直接处理有效的触碰结束。
+  listenOnControl(toggleBtn, "touchend", (e) => {
+    if (!pendingTouchToggle) return;
+    pendingTouchToggle = false;
+    if (!e.cancelable) return;
+    e.preventDefault();
+    togglePanel();
+  }, { passive: false });
+  listenOnControl(toggleBtn, "click", (e) => {
+    if (suppressNextToggle && e.detail !== 0) { suppressNextToggle = false; return; }
+    togglePanel();
   });
 
   for (const button of skipButtons) {
     let holdTimer;
     let held = false;
     const cancelHold = () => clearTimeout(holdTimer);
-    button.addEventListener("pointerdown", (e) => {
+    listenOnControl(button, "pointerdown", (e) => {
       if (!e.isPrimary || e.button !== 0) return;
       cancelHold();
       held = false;
@@ -1424,18 +1540,15 @@
         if (!button.isConnected || !panelVisible) return;
         held = true;
         if (morePanel.hidden) animateDrawer("more");
-        skipStepButton.focus({ preventScroll: true });
       }, 550);
     });
     for (const event of ["pointerup", "pointercancel", "pointerleave"]) {
-      button.addEventListener(event, cancelHold);
+      listenOnControl(button, event, cancelHold);
     }
-    button.addEventListener("contextmenu", (e) => e.preventDefault());
-    button.addEventListener("click", (e) => {
-      e.stopPropagation();
+    listenOnControl(button, "contextmenu", (e) => e.preventDefault());
+    listenOnControl(button, "click", (e) => {
       if (held && e.detail) {
         held = false;
-        skipStepButton.focus({ preventScroll: true });
         return;
       }
       const video = getTargetVideo();
@@ -1445,40 +1558,41 @@
     });
   }
 
-  skipStepButton.addEventListener("click", () => {
+  listenOnControl(skipStepButton, "click", () => {
     const nextStep = SKIP_STEPS[(SKIP_STEPS.indexOf(skipStep) + 1) % SKIP_STEPS.length];
     userChangedSkipStep = true;
     applySkipStep(nextStep);
     skipStepWrite = skipStepWrite.then(() => Storage.set(SKIP_STEP_KEY, nextStep));
   });
 
-  const openSpeedDrawer = () => {
+  const openSpeedDrawer = (moveFocus) => {
     if (!getTargetVideo()) return;
     animateDrawer("speed");
-    speedPanel.querySelector('[aria-pressed="true"]:not([hidden])')?.focus({ preventScroll: true });
+    if (moveFocus) speedPanel.querySelector('[aria-pressed="true"]:not([hidden])')?.focus({ preventScroll: true });
   };
-  speedButton.addEventListener("click", () => {
-    if (speedPanel.hidden) openSpeedDrawer();
+  listenOnControl(speedButton, "click", (e) => {
+    if (speedPanel.hidden) openSpeedDrawer(e.detail === 0);
     else animateDrawer(null);
   });
-  speedButton.addEventListener("keydown", (e) => {
+  listenOnControl(speedButton, "keydown", (e) => {
     if (!speedPanel.hidden || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
     e.preventDefault();
-    openSpeedDrawer();
+    openSpeedDrawer(true);
   });
-  speedPanel.addEventListener("click", (e) => {
+  listenOnControl(speedPanel, "click", (e) => {
     const option = e.target.closest("button[data-rate]");
     if (!option || option.hidden) return;
     const rate = Number(option.dataset.rate);
     const video = getTargetVideo();
+    const moveFocus = panelHasFocus();
     animateDrawer(null);
-    speedButton.focus({ preventScroll: true });
+    if (moveFocus) speedButton.focus({ preventScroll: true });
     if (!video || video.playbackRate === rate) return;
     if (lockedRate !== null) setLock(rate);
     requestRate(video, rate);
   });
   const rateDirections = new Map([["ArrowLeft", -1], ["ArrowRight", 1], ["ArrowUp", -4], ["ArrowDown", 4]]);
-  speedPanel.addEventListener("keydown", (e) => {
+  listenOnControl(speedPanel, "keydown", (e) => {
     const step = rateDirections.get(e.key);
     if (step === undefined) return;
     const options = rateButtons.filter((button) => !button.hidden);
@@ -1492,7 +1606,7 @@
     if (!speedPanel.hidden && !e.composedPath().includes(controller)) animateDrawer(null);
   }, { capture: true, passive: true });
 
-  lockBtn.addEventListener("click", () => {
+  listenOnControl(lockBtn, "click", () => {
     const video = getTargetVideo();
     if (!video) return;
     if (lockedRate !== null) {
@@ -1504,7 +1618,7 @@
     }
   });
 
-  moreBtn.addEventListener("click", () => animateDrawer(morePanel.hidden ? "more" : null));
+  listenOnControl(moreBtn, "click", () => animateDrawer(morePanel.hidden ? "more" : null));
 
   let themeHoldTimer = null;
   let themeHoldHandled = false;
@@ -1512,7 +1626,7 @@
     saveThemeMode("auto");
     showHint("已恢复自动配色");
   };
-  themeButton.addEventListener("pointerdown", (e) => {
+  listenOnControl(themeButton, "pointerdown", (e) => {
     if (!e.isPrimary || e.button !== 0) return;
     themeHoldHandled = false;
     clearTimeout(themeHoldTimer);
@@ -1523,15 +1637,15 @@
     }, 550);
   });
   ["pointerup", "pointercancel", "pointerleave"].forEach((type) => {
-    themeButton.addEventListener(type, () => clearTimeout(themeHoldTimer));
+    listenOnControl(themeButton, type, () => clearTimeout(themeHoldTimer));
   });
-  themeButton.addEventListener("contextmenu", (e) => e.preventDefault());
-  themeButton.addEventListener("keydown", (e) => {
+  listenOnControl(themeButton, "contextmenu", (e) => e.preventDefault());
+  listenOnControl(themeButton, "keydown", (e) => {
     if (e.key !== "Enter" || !e.shiftKey) return;
     e.preventDefault();
     if (!e.repeat) restoreAutomaticTheme();
   });
-  themeButton.addEventListener("click", (e) => {
+  listenOnControl(themeButton, "click", (e) => {
     if (e.detail && themeHoldHandled) return;
     saveThemeMode(isLightTheme ? "dark" : "light");
   });
@@ -1569,27 +1683,22 @@
     timeInput.value = `${seconds}${fraction}`;
   };
 
-  const focusSeekField = () => {
-    const clockField = activeVideo?.duration >= 3600 || Number(timeHours.value) > 0 ? timeHours : timeMinutes;
-    const input = timeTotal.hidden ? clockField : timeInput;
-    input.focus({ preventScroll: true });
-  };
-
   for (const input of timeInputs) {
-    input.addEventListener("focus", () => input.select());
+    listenOnControl(input, "focus", () => input.select());
   }
 
-  timeDisplay.addEventListener("click", () => {
+  listenOnControl(timeDisplay, "click", () => {
     if (!seekPanel.hidden) { animateDrawer(null); return; }
     const video = getTargetVideo();
     if (!video) return;
     const position = video.currentTime;
-    fillSeekFields({ seconds: Number.isFinite(position) && position >= 0 ? Math.floor(position) : 0 });
+    const time = Number.isFinite(position) && parseTime(position.toFixed(2).replace(/\.?0+$/, ""));
+    if (time) fillSeekFields(time);
+    else for (const input of timeInputs) input.value = "";
     animateDrawer("seek");
-    focusSeekField();
   });
 
-  timeMode.addEventListener("click", () => {
+  listenOnControl(timeMode, "click", () => {
     const { time } = readSeekFields();
     if (time) fillSeekFields(time);
     const useTotal = timeTotal.hidden;
@@ -1598,16 +1707,14 @@
     timeMode.setAttribute("aria-pressed", String(useTotal));
     timeMode.title = useTotal ? "切换到时分秒" : "切换到总秒数";
     clearSeekError();
-    focusSeekField();
   });
 
   const setSeekError = (field, message) => {
     field.setAttribute("aria-invalid", "true");
     showHint(message);
-    field.focus({ preventScroll: true });
   };
 
-  timeParts.addEventListener("paste", (e) => {
+  listenOnControl(timeParts, "paste", (e) => {
     const value = e.clipboardData?.getData("text/plain");
     if (!value || !/[:：]/.test(value)) return;
     e.preventDefault();
@@ -1628,16 +1735,17 @@
     const video = getTargetVideo();
     if (!video) return;
     seekVideo(video, time.target);
+    const moveFocus = panelHasFocus();
     animateDrawer(null);
-    timeDisplay.focus({ preventScroll: true });
+    if (moveFocus) timeDisplay.focus({ preventScroll: true });
   };
-  seekPanel.addEventListener("input", clearSeekError);
-  seekPanel.addEventListener("submit", submitTime);
-  seekPanel.addEventListener("keydown", (e) => {
+  listenOnControl(seekPanel, "input", clearSeekError);
+  listenOnControl(seekPanel, "submit", submitTime);
+  listenOnControl(seekPanel, "keydown", (e) => {
     if (e.key === "Enter" && !e.isComposing && timeInputs.includes(e.target)) submitTime(e);
   });
 
-  controller.addEventListener("keydown", (e) => {
+  listenOnControl(controls, "keydown", (e) => {
     if (e.key === "Escape") {
       const drawer = drawers.find(({ panel }) => !panel.hidden);
       if (drawer) {
@@ -1646,10 +1754,35 @@
         drawer.button.focus({ preventScroll: true });
       } else if (webFullscreen) exitWebFullscreen();
     }
-    e.stopPropagation();
   });
-  ["click", "mousedown", "touchstart", "touchend", "keyup"].forEach((type) => {
-    controller.addEventListener(type, (e) => e.stopPropagation(), { passive: true });
+
+  // 聚焦输入框会让主页面失焦，某些播放器会随之暂停。
+  let playbackBeforeInputFocus = null;
+  const rememberInputPlayback = (e) => {
+    if (!e.isTrusted || e.button !== 0 || controls.ownerDocument.hasFocus()) return;
+    const input = e.target.closest?.("input") || e.target.closest?.("label")?.control;
+    if (!input) return;
+    const video = getTargetVideo();
+    if (!video || isFrameVideo(video) || !isPlayingVideo(video)) return;
+    const playback = { input, video, source: video.currentSrc };
+    playbackBeforeInputFocus = playback;
+    setTimeout(() => {
+      if (playbackBeforeInputFocus === playback) playbackBeforeInputFocus = null;
+    }, 0);
+  };
+  listenOnControl(controls, "mousedown", (e) => {
+    if (e.button === 0 && e.target.closest?.("button")) e.preventDefault();
+    else rememberInputPlayback(e);
+  });
+  listenOnControl(controls, "click", rememberInputPlayback);
+  listenOnControl(controls, "focusin", (e) => {
+    const playback = playbackBeforeInputFocus;
+    playbackBeforeInputFocus = null;
+    if (playback?.input !== e.target) return;
+    const { video, source } = playback;
+    if (video !== activeVideo || !video.isConnected || video.currentSrc !== source ||
+        !video.paused || video.ended || video.currentTime >= video.duration) return;
+    try { video.play()?.catch(() => {}); } catch (err) { /* 播放器拒绝恢复 */ }
   });
 
   // --- 7. 全屏与生命周期 ---
@@ -1681,9 +1814,11 @@
     if (controller.parentNode !== host) {
       glassAnimation?.cancel();
       clearGlassLight();
-      host.appendChild(controller);
+      if (controller.isConnected && typeof host.moveBefore === "function") host.moveBefore(controller, null);
+      else host.appendChild(controller);
       applyTheme();
     }
+    mountControls();
   };
 
   const leaveNativeFullscreen = () => {
@@ -1707,12 +1842,13 @@
     window.scrollTo(state.x, state.y);
   };
 
-  fullscreenBtn.addEventListener("click", async () => {
+  listenOnControl(fullscreenBtn, "click", async () => {
     glassAnimation?.cancel();
+    const moveFocus = panelHasFocus();
     setDrawer(null);
     if (webFullscreen) {
       exitWebFullscreen();
-      moreBtn.focus({ preventScroll: true });
+      if (moveFocus) moreBtn.focus({ preventScroll: true });
       return;
     }
     const video = getTargetVideo();
@@ -1720,7 +1856,7 @@
     const media = isFrameVideo(video) ? video.frame : video;
     const parent = media.parentElement || media.getRootNode().host;
     const singlePlayer = parent && parent !== document.body && parent !== document.documentElement &&
-      parent.querySelectorAll("video, iframe, frame").length <= 1;
+      parent.querySelectorAll("video, iframe:not(.cvc-controls-frame), frame").length <= 1;
     const stage = singlePlayer ? parent : media;
     const panelHost = canHostPanel(stage) ? stage : document.body;
     const host = panelHost === document.body ? document.documentElement : panelHost;
@@ -1733,7 +1869,7 @@
     fullscreenBtn.title = "退出网页全屏";
     fullscreenBtn.setAttribute("aria-pressed", "true");
     attachController();
-    moreBtn.focus({ preventScroll: true });
+    if (moveFocus) moreBtn.focus({ preventScroll: true });
     const request = host.requestFullscreen || host.webkitRequestFullscreen;
     if (!request || getFullscreenElement()) return;
     state.ownsNative = true;
@@ -1832,7 +1968,7 @@
   // --- iframe 桥接：子框架上报状态，顶层统一控制 ---
   window.addEventListener("message", (e) => {
     const d = e.data;
-    if (!d || d.__cvc !== true || !e.source) return;
+    if (!d || d.__cvc !== true || !e.source || e.source === controlsFrame.contentWindow) return;
     let map = remoteSources.get(e.source);
     if (d.type === "rateAck") {
       const request = rateRequest;
