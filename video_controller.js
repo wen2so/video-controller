@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         video_controller(视频精确控制面板)
 // @namespace    http://tampermonkey.net/
-// @version      3.17
+// @version      3.18
 // @description  液态玻璃风格移动端网页视频控制面板；兼容 Android 与 iOS/iPadOS
 // @author       wen2so
 // @match        *://*/*
@@ -1397,7 +1397,6 @@
 
   // --- 6. 事件绑定 ---
   let suppressNextToggle = false;
-  let pendingTouchToggle = false;
   let drag = null;
   let lightFrame = null;
   let lightTimer = null;
@@ -1443,7 +1442,6 @@
     if (panelVisible || (e.pointerType === "mouse" && e.button !== 0)) return;
     if (drag || !e.isPrimary) return;
     suppressNextToggle = false;
-    pendingTouchToggle = false;
     const rect = controller.getBoundingClientRect();
     drag = {
       previous: togglePos,
@@ -1484,8 +1482,6 @@
     if (moved) {
       suppressNextToggle = true;
       Storage.set(POS_KEY, togglePos);
-    } else if (e.pointerType === "touch") {
-      pendingTouchToggle = true;
     }
   };
 
@@ -1509,20 +1505,11 @@
   }, controller);
 
   const togglePanel = () => {
-    pendingTouchToggle = false;
     if (!stateLoaded) userToggledBeforeLoad = true;
     panelVisible = !panelVisible;
     morphGlass(applyToUI);
     Storage.set(STATE_KEY, panelVisible);
   };
-  // 拖动后浏览器可能不合成下一次点击，收起状态下直接处理有效的触碰结束。
-  listenOnControl(toggleBtn, "touchend", (e) => {
-    if (!pendingTouchToggle) return;
-    pendingTouchToggle = false;
-    if (!e.cancelable) return;
-    e.preventDefault();
-    togglePanel();
-  }, { passive: false });
   listenOnControl(toggleBtn, "click", (e) => {
     if (suppressNextToggle && e.detail !== 0) { suppressNextToggle = false; return; }
     togglePanel();
@@ -1755,6 +1742,38 @@
       } else if (webFullscreen) exitWebFullscreen();
     }
   });
+
+  // 触碰后的模拟鼠标事件会让下方播放器收到 mouseout，即使按钮在 iframe 内。
+  let buttonTap = null;
+  listenOnControl(controls, "touchstart", (e) => {
+    buttonTap = null;
+    if (e.target.closest("input, label")) return;
+    e.preventDefault();
+    const button = e.target.closest("button");
+    if (button && e.touches.length === 1) buttonTap = { button, start: e.changedTouches[0] };
+  }, { passive: false });
+  listenOnControl(controls, "touchmove", (e) => {
+    if (!buttonTap) return;
+    const { start } = buttonTap;
+    const touch = e.changedTouches[0];
+    if (touch.identifier === start.identifier &&
+        Math.abs(touch.screenX - start.screenX) + Math.abs(touch.screenY - start.screenY) > 10) {
+      buttonTap = null;
+    }
+  }, { passive: true });
+  listenOnControl(controls, "touchcancel", () => { buttonTap = null; });
+  listenOnControl(controls, "touchend", (e) => {
+    const tap = buttonTap;
+    buttonTap = null;
+    if (e.target.closest("input, label")) return;
+    e.preventDefault();
+    if (!tap || tap.button.disabled || e.touches.length) return;
+    const touch = e.changedTouches[0];
+    if (touch.identifier !== tap.start.identifier) return;
+    const target = controls.ownerDocument.elementFromPoint(touch.clientX, touch.clientY);
+    if (target?.closest("button") !== tap.button) return;
+    tap.button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+  }, { passive: false });
 
   // 聚焦输入框会让主页面失焦，某些播放器会随之暂停。
   let playbackBeforeInputFocus = null;
